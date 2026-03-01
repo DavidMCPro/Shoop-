@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Servidor Minecraft PRO</title>
+
+<style>
+body{
+    font-family: Arial;
+    background: linear-gradient(135deg,#020617,#0f172a);
+    color:white;
+    text-align:center;
+    padding:20px;
+}
+h1{
+    color:#22c55e;
+    text-shadow:0 0 10px #22c55e;
+}
+input,button{
+    padding:10px;
+    margin:5px;
+    border-radius:8px;
+    border:none;
+}
+button{
+    background:#22c55e;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+}
+.panel{
+    display:none;
+    background:#1e293b;
+    padding:20px;
+    border-radius:12px;
+    margin-top:20px;
+}
+.admin{
+    border:2px solid red;
+}
+.card{
+    background:#334155;
+    padding:10px;
+    margin:5px;
+    border-radius:8px;
+}
+img.skin{
+    width:120px;
+    margin:10px;
+}
+</style>
+</head>
+<body>
+
+<h1>🧱 Servidor Minecraft</h1>
+
+<div id="loginPanel">
+<h2>Registro / Inicio de sesión</h2>
+<input id="user" placeholder="Nombre de Minecraft">
+<input id="pass" type="password" placeholder="Contraseña">
+<br>
+<button onclick="registrar()">Registrarse</button>
+<button onclick="login()">Entrar</button>
+<br><br>
+<button onclick="abrirAdmin()">⚙️ Panel Admin</button>
+</div>
+
+<div id="panelJugador" class="panel">
+<h2>Panel del Jugador</h2>
+<img id="skinImg" class="skin">
+<p>Jugador: <span id="nombreJugador"></span></p>
+<p>Bitcoin: <span id="coinsJugador"></span></p>
+<p>Rango: <span id="rangoJugador"></span></p>
+
+<h3>Tienda</h3>
+<div id="tienda"></div>
+
+<h3>Inventario</h3>
+<div id="inventario"></div>
+<br>
+<button onclick="logout()">Salir</button>
+</div>
+
+<div id="panelAdmin" class="panel admin">
+<h2>Panel Administrador</h2>
+
+<h3>Dar / Quitar Bitcoin</h3>
+<input id="adminUser" placeholder="Usuario">
+<input id="adminCoins" type="number" placeholder="Cantidad">
+<br>
+<button onclick="darBitcoin()">Dar</button>
+<button onclick="quitarBitcoin()">Quitar</button>
+
+<h3>Añadir producto</h3>
+<input id="prodNombre" placeholder="Nombre">
+<input id="prodPrecio" type="number" placeholder="Precio">
+<button onclick="addProducto()">Añadir</button>
+
+<h3>Productos</h3>
+<div id="listaProductos"></div>
+
+<h3>Usuarios</h3>
+<div id="listaUsuarios"></div>
+
+<h3>Ranking</h3>
+<div id="ranking"></div>
+
+<button onclick="logout()">Salir</button>
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, get, set, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBQTkVP3sNnmx1rDMYyGG9tTQI4_0VnaHs",
+  authDomain: "mineshop-af.firebaseapp.com",
+  databaseURL: "https://mineshop-af-default-rtdb.firebaseio.com",
+  projectId: "mineshop-af",
+  storageBucket: "mineshop-af.firebasestorage.app",
+  messagingSenderId: "760320754505",
+  appId: "1:760320754505:web:4a55712331de2305065098"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const ADMIN_USER="David";
+const ADMIN_PASS="0880";
+const WHATSAPP="573046044139";
+
+let usuarioActual=null;
+
+async function obtenerUsuarios(){
+    const snapshot = await get(ref(db,"usuarios"));
+    return snapshot.exists()?snapshot.val():{};
+}
+
+async function guardarUsuarios(data){
+    await set(ref(db,"usuarios"),data);
+}
+
+async function obtenerTienda(){
+    const snapshot = await get(ref(db,"tienda"));
+    if(snapshot.exists()) return snapshot.val();
+    return [
+        {nombre:"Espada Diamante",precio:2},
+        {nombre:"Rango VIP",precio:5}
+    ];
+}
+
+async function guardarTienda(data){
+    await set(ref(db,"tienda"),data);
+}
+
+window.registrar=async function(){
+    let u=inputUser();
+    let p=inputPass();
+    if(!u||!p){alert("Completa los datos");return;}
+    let users=await obtenerUsuarios();
+    if(users[u]){alert("El usuario ya existe");return;}
+    users[u]={password:p,coins:5,rango:"Jugador",inventario:[]};
+    await guardarUsuarios(users);
+    alert("Usuario registrado con 5 Bitcoin");
+}
+
+window.login=async function(){
+    let u=inputUser();
+    let p=inputPass();
+    let users=await obtenerUsuarios();
+    if(!users[u]||users[u].password!==p){alert("Datos incorrectos");return;}
+    usuarioActual=u;
+    mostrar("panelJugador");
+    actualizarJugador();
+}
+
+window.abrirAdmin=async function(){
+    let u=prompt("Usuario admin:");
+    let p=prompt("Contraseña:");
+    if(u===ADMIN_USER && p===ADMIN_PASS){
+        mostrar("panelAdmin");
+        actualizarAdmin();
+    }else alert("Acceso denegado");
+}
+
+async function actualizarJugador(){
+    let users=await obtenerUsuarios();
+    let user=users[usuarioActual];
+    document.getElementById("nombreJugador").innerText=usuarioActual;
+    document.getElementById("coinsJugador").innerText=user.coins;
+    document.getElementById("rangoJugador").innerText=user.rango;
+    document.getElementById("skinImg").src="https://mc-heads.net/body/"+usuarioActual;
+    cargarTienda();
+    cargarInventario();
+}
+
+async function cargarTienda(){
+    let tienda=await obtenerTienda();
+    let html="";
+    tienda.forEach((p,i)=>{
+        html+=`<div class="card">
+        ${p.nombre} — ${p.precio} BTC
+        <br>
+        <button onclick="comprar('${p.nombre}',${p.precio})">Comprar</button>
+        </div>`;
+    });
+    document.getElementById("tienda").innerHTML=html;
+}
+
+async function cargarInventario(){
+    let users=await obtenerUsuarios();
+    let inv=users[usuarioActual].inventario||[];
+    let html="";
+    inv.forEach(i=>{ html+=`<div class="card">${i}</div>`; });
+    document.getElementById("inventario").innerHTML=html;
+}
+
+window.addProducto=async function(){
+    let n=document.getElementById("prodNombre").value;
+    let p=parseInt(document.getElementById("prodPrecio").value);
+    if(!n||!p){alert("Datos inválidos");return;}
+    let tienda=await obtenerTienda();
+    tienda.push({nombre:n,precio:p});
+    await guardarTienda(tienda);
+    actualizarAdmin();
+}
+
+window.eliminarProducto=async function(i){
+    let tienda=await obtenerTienda();
+    tienda.splice(i,1);
+    await guardarTienda(tienda);
+    actualizarAdmin();
+}
+
+async function actualizarAdmin(){
+    let users=await obtenerUsuarios();
+    let lista="";
+    let arr=[];
+    for(let u in users){
+        let inv=users[u].inventario||[];
+        lista+=`<div class="card"><b>${u}</b> — ${users[u].coins} BTC — ${users[u].rango}<br>Inventario: ${inv.join(", ")}</div>`;
+        arr.push({nombre:u,coins:users[u].coins});
+    }
+    document.getElementById("listaUsuarios").innerHTML=lista;
+    arr.sort((a,b)=>b.coins-a.coins);
+    let rank="";
+    arr.forEach((u,i)=>{ rank+=`<div class="card">#${i+1} ${u.nombre} — ${u.coins} BTC</div>`; });
+    document.getElementById("ranking").innerHTML=rank;
+
+    let tienda=await obtenerTienda();
+    let prodHTML="";
+    tienda.forEach((p,i)=>{
+        prodHTML+=`<div class="card">
+        ${p.nombre} — ${p.precio} BTC
+        <button onclick="eliminarProducto(${i})">Eliminar</button>
+        </div>`;
+    });
+    document.getElementById("listaProductos").innerHTML=prodHTML;
+}
+
+window.logout=function(){
+    usuarioActual=null;
+    mostrar("loginPanel");
+}
+
+function mostrar(id){
+    document.getElementById("loginPanel").style.display="none";
+    document.getElementById("panelJugador").style.display="none";
+    document.getElementById("panelAdmin").style.display="none";
+    document.getElementById(id).style.display="block";
+}
+
+function inputUser(){return document.getElementById("user").value.trim();}
+function inputPass(){return document.getElementById("pass").value.trim();}
+
+</script>
+</body>
+</html>
